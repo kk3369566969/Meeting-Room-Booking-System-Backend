@@ -5,6 +5,7 @@ import com.campus.roombooking.common.exception.BizException;
 import com.campus.roombooking.service.SessionService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -13,6 +14,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
  *
  * <p>令牌无效或过期统一返回 401，让小程序端触发重新登录。身份不来自任何请求参数。</p>
  */
+@Slf4j
 @Component
 public class AuthInterceptor implements HandlerInterceptor {
 
@@ -30,6 +32,9 @@ public class AuthInterceptor implements HandlerInterceptor {
         String token = header != null && header.startsWith(BEARER_PREFIX) ? header.substring(BEARER_PREFIX.length()) : "";
         String userId = sessionService.resolve(token);
         if (userId == null) {
+            // 过期令牌属于客户端常态（保留旧 token 访问），降级为 DEBUG 便于排查又不刷屏
+            log.debug("拒绝未认证请求 {} {} 携带令牌={}",
+                    request.getMethod(), request.getRequestURI(), header == null ? "无" : "有但无效");
             throw BizException.unauthenticated("登录已失效，请重新登录");
         }
         UserContext.set(userId);

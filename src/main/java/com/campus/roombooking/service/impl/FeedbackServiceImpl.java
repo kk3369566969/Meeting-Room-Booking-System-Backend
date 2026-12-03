@@ -16,6 +16,7 @@ import com.campus.roombooking.mapper.FeedbackMapper;
 import com.campus.roombooking.service.AuditService;
 import com.campus.roombooking.service.FeedbackService;
 import com.campus.roombooking.service.UserDirectoryService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +31,7 @@ import java.util.Map;
  * <p>未核验用户也能反馈（否则被拦的人没有申诉入口）；
  * 归属只取登录会话，不接受客户端指定 userId。</p>
  */
+@Slf4j
 @Service
 public class FeedbackServiceImpl implements FeedbackService {
 
@@ -79,6 +81,8 @@ public class FeedbackServiceImpl implements FeedbackService {
         }
 
         auditService.record(userId, row.getId(), "feedback.submit", null);
+        // 反馈内容属用户隐私，只记长度不记正文
+        log.info("提交反馈 id={} userId={} 类型={} 正文长度={}", row.getId(), userId, category, content.length());
         return toVO(row);
     }
 
@@ -121,6 +125,7 @@ public class FeedbackServiceImpl implements FeedbackService {
             throw BizException.notFound("反馈记录不存在");
         }
         if (!"pending".equals(row.getStatus())) {
+            log.warn("回复反馈被拒 adminId={} 反馈={} 当前状态={}", adminId, id, row.getStatus());
             throw BizException.state("该反馈已回复，请刷新查看");
         }
         long now = TimeUtils.now();
@@ -130,6 +135,8 @@ public class FeedbackServiceImpl implements FeedbackService {
         row.setRepliedAt(now);
         feedbackMapper.updateById(row);
         auditService.record(adminId, row.getId(), "feedback.reply", null);
+        log.info("回复反馈 id={} adminId={} 申请人={} 回复长度={}",
+                row.getId(), adminId, row.getUserId(), row.getReply().length());
         return toVO(row);
     }
 
@@ -147,10 +154,12 @@ public class FeedbackServiceImpl implements FeedbackService {
             throw BizException.state("提交冲突，请重试");
         }
         if (!previous.getFingerprint().equals(fingerprint)) {
+            log.warn("反馈幂等冲突 userId={} 反馈={} 同键不同内容", previous.getUserId(), previous.getId());
             throw BizException.idempotencyMismatch("同一请求标识不能用于不同反馈内容");
         }
         FeedbackVO view = toVO(previous);
         view.setReplayed(true);
+        log.debug("反馈幂等重放 userId={} 反馈={}", previous.getUserId(), previous.getId());
         return view;
     }
 

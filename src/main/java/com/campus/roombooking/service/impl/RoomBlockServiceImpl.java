@@ -24,6 +24,7 @@ import com.campus.roombooking.service.RoomBlockVOAssembler;
 import com.campus.roombooking.service.RoomService;
 import com.campus.roombooking.service.ScopeLockService;
 import com.campus.roombooking.service.UserDirectoryService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +38,7 @@ import java.util.List;
  * <p>「先预览、再按版本创建」是为了保证停用与取消通知的一致性：
  * 预览后若有人新预约，版本号变化，提交会被要求重新确认，不会出现漏通知的预约。</p>
  */
+@Slf4j
 @Service
 public class RoomBlockServiceImpl implements RoomBlockService {
 
@@ -94,6 +96,8 @@ public class RoomBlockServiceImpl implements RoomBlockService {
         view.setEndAt(range.endAt());
         view.setReason(reason);
         view.setAffected(affected.stream().map(row -> reservationService.toVO(row, adminId, now)).toList());
+        log.info("停用预览 roomId={} {}~{} {}~{} 影响预约数={} 操作人={}",
+                room.getId(), range.startDate(), range.endDate(), range.start(), range.end(), affected.size(), adminId);
         return view;
     }
 
@@ -112,10 +116,12 @@ public class RoomBlockServiceImpl implements RoomBlockService {
         String fingerprint = fingerprint(room.getId(), range, reason);
         if (previous != null) {
             if (!previous.getFingerprint().equals(fingerprint)) {
+                log.warn("停用幂等冲突 adminId={} requestId={} 同键不同内容", adminId, requestId);
                 throw BizException.idempotencyMismatch("同一请求标识不能用于不同停用安排");
             }
             RoomBlockVO view = blockVOAssembler.toVO(previous, now);
             view.setReplayed(true);
+            log.info("停用幂等重放 adminId={} requestId={} 命中停用={}", adminId, requestId, previous.getId());
             return view;
         }
 
@@ -123,6 +129,8 @@ public class RoomBlockServiceImpl implements RoomBlockService {
         ensureNoOverlap(room.getId(), range, now);
         List<Reservation> affected = affectedReservations(room.getId(), range, now);
         if (request.getPreviewVersion() == null || !request.getPreviewVersion().equals(previewVersion(fingerprint, affected))) {
+            log.warn("停用版本校验失败 roomId={} 操作人={} 影响预约数={}（预览后预约情况已变化或未携带版本号）",
+                    room.getId(), adminId, affected.size());
             throw BizException.previewChanged("预约情况已变化，请重新预览并确认停用");
         }
 
@@ -161,6 +169,9 @@ public class RoomBlockServiceImpl implements RoomBlockService {
             auditService.record(adminId, row.getId(), "reservation.roomBlockCancel", reason);
         }
         auditService.record(adminId, block.getId(), "room.block.create", reason);
+        log.info("创建停用 id={} roomId={} {}~{} {}~{} 连带取消预约={} 操作人={} 原因={}",
+                block.getId(), block.getRoomId(), range.startDate(), range.endDate(),
+                range.start(), range.end(), affected.size(), adminId, reason);
         return blockVOAssembler.toVO(block, now);
     }
 
@@ -188,6 +199,7 @@ public class RoomBlockServiceImpl implements RoomBlockService {
         block.setReleaseReason(trimmedReason);
         roomBlockMapper.updateById(block);
         auditService.record(adminId, block.getId(), "room.block.release", trimmedReason);
+        log.info("解除停用 id={} roomId={} 操作人={} 原因={}", block.getId(), block.getRoomId(), adminId, trimmedReason);
         return blockVOAssembler.toVO(block, now);
     }
 

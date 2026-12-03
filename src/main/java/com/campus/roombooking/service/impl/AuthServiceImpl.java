@@ -8,12 +8,14 @@ import com.campus.roombooking.entity.User;
 import com.campus.roombooking.service.AuthService;
 import com.campus.roombooking.service.SessionService;
 import com.campus.roombooking.service.UserDirectoryService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
  * 本地开发登录实现。
  * 账号以数据库里的初始数据为准，不维护第二份静态账号列表。
  */
+@Slf4j
 @Service
 public class AuthServiceImpl implements AuthService {
 
@@ -32,6 +34,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public LoginVO devLogin(LoginDTO request) {
         if (!properties.isDevLogin()) {
+            log.warn("开发登录已关闭，拒绝登录请求");
             throw BizException.forbidden("开发登录已关闭");
         }
         String account = request == null ? null : request.getAccount();
@@ -40,18 +43,25 @@ public class AuthServiceImpl implements AuthService {
         }
         User user = userDirectoryService.find(account.trim());
         if (user == null) {
+            log.warn("登录失败：账号不存在 account={}", account.trim());
             throw BizException.validation("测试账号不存在，请先初始化数据库并写入初始数据");
         }
         // 密码可选：演示环境允许只选账号进入；传了就必须对。
         if (request.getPassword() != null && !request.getPassword().equals(user.getPassword())) {
+            // 只记账号，绝不记密码
+            log.warn("登录失败：密码不正确 account={} userId={}", account.trim(), user.getId());
             throw BizException.unauthenticated("账号或密码不正确");
         }
         String token = sessionService.issue(user.getId());
+        log.info("登录成功 userId={} identityType={} verification={} admin={}",
+                user.getId(), user.getIdentityType(), user.getVerification(),
+                userDirectoryService.isAdmin(user.getId()));
         return new LoginVO(token, MODE_TEXT, "mysql");
     }
 
     @Override
     public void logout(String token) {
         sessionService.revoke(token);
+        log.info("退出登录，会话已吊销");
     }
 }

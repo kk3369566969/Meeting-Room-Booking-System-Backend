@@ -1,8 +1,8 @@
 package com.campus.roombooking.common.exception;
 
 import com.campus.roombooking.common.api.ApiResponse;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -14,32 +14,44 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 全局异常出口：把异常收敛成统一响应体，避免每个 controller 写 try/catch。
- * 内部错误只记录日志，不把堆栈或数据库信息返回给客户端。
+ *
+ * <p>日志分级：业务拒绝（4xx）记 WARN 且不带堆栈，便于按错误码统计；
+ * 其中 401 属于会话过期的高频正常事件，降到 DEBUG 以免刷屏；
+ * 只有未预期异常才记 ERROR 并附堆栈。任何情况下都不把堆栈返回给客户端。</p>
  */
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-
     @ExceptionHandler(BizException.class)
-    public ResponseEntity<ApiResponse<Void>> handleBiz(BizException e) {
+    public ResponseEntity<ApiResponse<Void>> handleBiz(BizException e, HttpServletRequest request) {
+        if (e.getStatus() == HttpStatus.UNAUTHORIZED.value()) {
+            log.debug("鉴权失败 {} {} -> {} {}", request.getMethod(), request.getRequestURI(),
+                    e.getCode(), e.getMessage());
+        } else {
+            log.warn("业务拒绝 {} {} -> {} {}", request.getMethod(), request.getRequestURI(),
+                    e.getCode(), e.getMessage());
+        }
         return ResponseEntity.status(e.getStatus()).body(ApiResponse.fail(e.getCode(), e.getMessage()));
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
             MissingServletRequestParameterException.class})
-    public ResponseEntity<ApiResponse<Void>> handleBadBody(Exception e) {
+    public ResponseEntity<ApiResponse<Void>> handleBadBody(Exception e, HttpServletRequest request) {
+        log.warn("参数格式错误 {} {} -> {}: {}", request.getMethod(), request.getRequestURI(),
+                e.getClass().getSimpleName(), e.getMessage());
         return ResponseEntity.badRequest().body(ApiResponse.fail("VALIDATION", "请求参数格式不正确"));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<ApiResponse<Void>> handleNoResource(NoResourceFoundException e) {
+        log.debug("接口不存在 {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.fail("NOT_FOUND", "接口不存在"));
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse<Void>> handleOther(Exception e) {
-        log.error("接口内部错误", e);
+    public ResponseEntity<ApiResponse<Void>> handleOther(Exception e, HttpServletRequest request) {
+        log.error("接口内部错误 {} {}", request.getMethod(), request.getRequestURI(), e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.fail("INTERNAL", "服务异常，请稍后重试"));
     }

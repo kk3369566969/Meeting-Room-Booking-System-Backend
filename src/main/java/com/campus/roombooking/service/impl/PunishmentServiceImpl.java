@@ -16,6 +16,7 @@ import com.campus.roombooking.service.NotificationService;
 import com.campus.roombooking.service.PunishmentService;
 import com.campus.roombooking.service.ScopeLockService;
 import com.campus.roombooking.service.UserDirectoryService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>限制只拦「新建预约」，取消与反馈申诉不拦，否则用户连复议入口都没有。</p>
  */
+@Slf4j
 @Service
 public class PunishmentServiceImpl implements PunishmentService {
 
@@ -109,6 +111,7 @@ public class PunishmentServiceImpl implements PunishmentService {
         scopeLockService.lockUser(target.getId());
         Punishment existing = activeOf(target.getId(), now);
         if (existing != null) {
+            log.warn("限制创建被拒 userId={} 已有生效限制至 {}", target.getId(), TimeUtils.dateOf(existing.getEndAt()));
             throw BizException.state("该用户已有生效中的限制，到期时间 " + TimeUtils.dateOf(existing.getEndAt())
                     + "，请先解除后再调整");
         }
@@ -129,6 +132,8 @@ public class PunishmentServiceImpl implements PunishmentService {
                 "因违规记录，你的会议室预约权限暂停 " + days + " 天，至 " + TimeUtils.dateOf(row.getEndAt())
                         + "。原因：" + trimmedReason, now);
         auditService.record(adminId, row.getId(), "punishment.create", trimmedReason + " · " + days + " 天");
+        log.info("施加使用限制 id={} userId={} {}天 至={} 操作人={} 原因={}",
+                row.getId(), row.getUserId(), days, TimeUtils.dateOf(row.getEndAt()), adminId, trimmedReason);
         return view(row, now);
     }
 
@@ -142,6 +147,7 @@ public class PunishmentServiceImpl implements PunishmentService {
             throw BizException.notFound("限制记录不存在");
         }
         if (!isLive(row, now)) {
+            log.warn("解除限制被拒 限制={} userId={} 状态={}", id, row.getUserId(), row.getStatus());
             throw BizException.state("该限制已到期或已解除，无需重复解除");
         }
         String trimmedReason = Validators.text(reason, "解除原因", 200);
@@ -156,6 +162,8 @@ public class PunishmentServiceImpl implements PunishmentService {
         notificationService.push(row.getUserId(), null, "punishment-released",
                 "你的会议室预约权限限制已由管理员解除，可以正常预约。说明：" + trimmedReason, now);
         auditService.record(adminId, row.getId(), "punishment.release", trimmedReason);
+        log.info("解除使用限制 id={} userId={} 操作人={} 原因={}",
+                row.getId(), row.getUserId(), adminId, trimmedReason);
         return view(row, now);
     }
 

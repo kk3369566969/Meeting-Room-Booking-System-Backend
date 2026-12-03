@@ -7,8 +7,7 @@ import com.campus.roombooking.entity.User;
 import com.campus.roombooking.mapper.AdminGrantMapper;
 import com.campus.roombooking.mapper.RoomMapper;
 import com.campus.roombooking.mapper.UserMapper;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
@@ -21,10 +20,10 @@ import java.util.List;
  * <p>只在「users 表为空」时执行，已有数据的环境不会被覆盖；
  * 生产环境可通过 booking.seed-on-empty=false 关闭。</p>
  */
+@Slf4j
 @Component
 public class DataInitializer implements ApplicationRunner {
 
-    private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
     private static final long SEEDED_AT = 1767225600000L; // 2026-01-01 00:00 +08:00
     private static final String LOCATION = "南湖校区综合楼七楼";
     private static final String OPEN = "08:00—22:00";

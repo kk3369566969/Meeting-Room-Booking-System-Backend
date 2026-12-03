@@ -23,6 +23,7 @@ import com.campus.roombooking.service.RoomBlockVOAssembler;
 import com.campus.roombooking.service.RoomService;
 import com.campus.roombooking.service.ScopeLockService;
 import com.campus.roombooking.service.UserDirectoryService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +38,7 @@ import java.util.Map;
  *
  * <p>日程只返回「起止 + 标签」，不含预约人信息；停用记录只有管理员能看到。</p>
  */
+@Slf4j
 @Service
 public class RoomServiceImpl implements RoomService {
 
@@ -151,6 +153,7 @@ public class RoomServiceImpl implements RoomService {
         roomMapper.insert(room);
 
         auditService.record(adminId, room.getId(), "room.create", null);
+        log.info("新增会议室 id={} 名称={} 容量={} 操作人={}", room.getId(), room.getNumber(), room.getCapacity(), adminId);
         return toVO(room);
     }
 
@@ -193,6 +196,7 @@ public class RoomServiceImpl implements RoomService {
         roomMapper.updateById(room);
 
         auditService.record(adminId, room.getId(), "room.update", null);
+        log.info("修改会议室 id={} 名称={} 容量={} 操作人={}", room.getId(), room.getNumber(), room.getCapacity(), adminId);
         return toVO(room);
     }
 
@@ -208,10 +212,12 @@ public class RoomServiceImpl implements RoomService {
         boolean hasBlock = roomBlockMapper.selectCount(Wrappers.<RoomBlock>lambdaQuery()
                 .eq(RoomBlock::getRoomId, room.getId())) > 0;
         if (hasReservation || hasBlock) {
+            log.warn("删除会议室被拒 id={} 有预约={} 有停用记录={}", room.getId(), hasReservation, hasBlock);
             throw BizException.roomInUse("该会议室已有预约或停用记录，不能删除");
         }
         roomMapper.deleteById(room.getId());
         auditService.record(adminId, room.getId(), "room.delete", null);
+        log.info("删除会议室 id={} 名称={} 操作人={}", room.getId(), room.getNumber(), adminId);
     }
 
     /* ---------------- 内部 ---------------- */

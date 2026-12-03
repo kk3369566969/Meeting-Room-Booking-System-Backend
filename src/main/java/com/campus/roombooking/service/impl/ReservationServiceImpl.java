@@ -30,6 +30,7 @@ import com.campus.roombooking.service.ReservationStatusService;
 import com.campus.roombooking.service.RoomService;
 import com.campus.roombooking.service.ScopeLockService;
 import com.campus.roombooking.service.UserDirectoryService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +46,7 @@ import java.util.Map;
  * → 数据库原子插入 → 写幂等记录与审计。预检只为给出更友好的提示，最终以提交点的
  * 原子判定为准。</p>
  */
+@Slf4j
 @Service
 public class ReservationServiceImpl implements ReservationService {
 
@@ -97,22 +99,29 @@ public class ReservationServiceImpl implements ReservationService {
         String requestKey = Validators.text(request.getRequestId(), "请求标识", 100, 8);
         String fingerprint = fingerprint(request);
         String idempotencyId = Digests.sha256Hex(userId + ":" + requestKey);
+        log.info("预约提交 userId={} roomId={} date={} {}-{} attendees={} requestId={}",
+                userId, request.getRoomId(), request.getDate(), request.getStart(), request.getEnd(),
+                request.getAttendees(), requestKey);
 
         // 1) 幂等：同键同内容直接返回原预约（响应丢失后重试不会变成冲突）
         IdempotencyRecord previous = idempotencyMapper.selectById(idempotencyId);
         if (previous != null) {
             if (!previous.getFingerprint().equals(fingerprint)) {
+                log.warn("预约幂等冲突 userId={} requestId={} 同键不同内容", userId, requestKey);
                 throw BizException.idempotencyMismatch("同一请求标识不能用于不同内容");
             }
             Reservation existing = reservationMapper.selectById(previous.getReservationId());
             ReservationVO view = toVO(existing, userId, now);
             view.setReplayed(true);
+            log.info("预约幂等重放 userId={} requestId={} 命中预约={}", userId, requestKey, previous.getReservationId());
             return view;
         }
 
         // 2) 被限制期间不能新建预约
         Punishment restriction = punishmentService.activeOf(userId, now);
         if (restriction != null) {
+            log.warn("预约被拒 userId={} 处于限制期至 {} 原因={}",
+                    userId, TimeUtils.dateOf(restriction.getEndAt()), restriction.getReason());
             throw BizException.restricted("因违规记录，预约功能暂停至 " + TimeUtils.dateOf(restriction.getEndAt())
                     + "（原因：" + restriction.getReason() + "）。如有异议请在「我的 → 反馈中心」说明情况。");
         }
@@ -148,6 +157,8 @@ public class ReservationServiceImpl implements ReservationService {
         scopeLockService.lockRoom(room.getId());
         checkConflict(row, now, null);
         if (reservationMapper.insertIfNoConflict(row) == 0) {
+            log.warn("预约写入冲突 userId={} roomId={} date={} {}-{}（预检后时段被抢占）",
+                    userId, room.getId(), interval.date(), interval.start(), interval.end());
             throw BizException.conflict("该时间段刚被其他人预约，请刷新日程后重新选择");
         }
 
@@ -159,6 +170,9 @@ public class ReservationServiceImpl implements ReservationService {
         record.setCreatedAt(now);
         idempotencyMapper.insert(record);
         auditService.record(userId, row.getId(), "reservation.create", null);
+        log.info("预约创建成功 id={} userId={} roomId={} date={} {}-{} status={} 需审核={}",
+                row.getId(), userId, room.getId(), interval.date(), interval.start(), interval.end(),
+                row.getStatus(), "pending".equals(row.getStatus()));
 
         return toVO(row, userId, now);
     }
@@ -202,6 +216,7 @@ public class ReservationServiceImpl implements ReservationService {
 
         Reservation row = requireReservation(id);
         if (!row.getUserId().equals(userId)) {
+            log.warn("越权取消被拒 userId={} 预约={} 归属={}", userId, id, row.getUserId());
             throw BizException.forbidden("只能取消本人的预约");
         }
         scopeLockService.lockRoom(row.getRoomId());
@@ -212,6 +227,7 @@ public class ReservationServiceImpl implements ReservationService {
         }
         long lead = properties.cancellationLeadMillis();
         if (row.getStartAt() - now < lead) {
+            log.warn("超过自助取消时限 userId={} 预约={} 距开始={}分钟", userId, id, (row.getStartAt() - now) / 60000);
             throw BizException.cancellationCutoff("须至少提前" + properties.getPolicy().getSelfCancellationLeadHours()
                     + "小时取消预约；距会议开始不足" + properties.getPolicy().getSelfCancellationLeadHours()
                     + "小时，请联系" + properties.getPolicy().getManager().getName()
@@ -226,6 +242,8 @@ public class ReservationServiceImpl implements ReservationService {
         row.setStateChangedAt(now);
         reservationMapper.updateById(row);
         auditService.record(userId, row.getId(), "reservation.cancel", null);
+        log.info("预约已取消（本人） id={} userId={} roomId={} date={} {}-{}",
+                row.getId(), userId, row.getRoomId(), row.getDateValue(), row.getStartTime(), row.getEndTime());
         return toVO(row, userId, now);
     }
 
@@ -265,12 +283,14 @@ public class ReservationServiceImpl implements ReservationService {
     public ReservationVO review(String adminId, String id, String decision, String reason) {
         userDirectoryService.requireAdmin(adminId);
         long now = TimeUtils.now();
+        log.info("审核预约 adminId={} 预约={} 决定={}", adminId, id, decision);
 
         Reservation row = requireReservation(id);
         scopeLockService.lockRoom(row.getRoomId());
         row = requireReservation(id);
 
         if (!"pending".equals(row.getStatus()) || row.getStartAt() <= now) {
+            log.warn("审核被拒 adminId={} 预约={} 状态={} 已过期={}", adminId, id, row.getStatus(), row.getStartAt() <= now);
             throw BizException.state("申请已处理或已失效，请刷新");
         }
         if (!"approve".equals(decision) && !"reject".equals(decision)) {
@@ -307,6 +327,9 @@ public class ReservationServiceImpl implements ReservationService {
                         + " 的申请未通过审核。原因：" + trimmedReason,
                 now);
         auditService.record(adminId, row.getId(), "reservation." + decision, trimmedReason);
+        log.info("审核完成 id={} adminId={} 结果={} 申请人={} roomId={} date={} {}-{}",
+                row.getId(), adminId, row.getStatus(), row.getUserId(), row.getRoomId(),
+                row.getDateValue(), row.getStartTime(), row.getEndTime());
         return toVO(row, adminId, now);
     }
 
@@ -324,6 +347,7 @@ public class ReservationServiceImpl implements ReservationService {
             throw BizException.state("该预约已结束或已处理，不能重复取消");
         }
         String trimmedReason = Validators.text(reason, "取消原因", 200);
+        log.info("管理员取消预约 adminId={} 预约={} 原因={}", adminId, id, trimmedReason);
 
         row.setStatus("cancelled");
         row.setCancelledBy(adminId);
@@ -337,6 +361,9 @@ public class ReservationServiceImpl implements ReservationService {
                 row.getRoomId() + "会议室 " + row.getDateValue() + " " + row.getStartTime() + "—" + row.getEndTime()
                         + " 的预约已由管理员取消。原因：" + trimmedReason, now);
         auditService.record(adminId, row.getId(), "admin.cancelReservation", trimmedReason);
+        log.info("预约已取消（管理员） id={} adminId={} 申请人={} roomId={} date={} {}-{} 原因={}",
+                row.getId(), adminId, row.getUserId(), row.getRoomId(), row.getDateValue(),
+                row.getStartTime(), row.getEndTime(), trimmedReason);
         return toVO(row, adminId, now);
     }
 

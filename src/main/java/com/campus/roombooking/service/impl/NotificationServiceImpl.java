@@ -11,6 +11,7 @@ import com.campus.roombooking.entity.Reservation;
 import com.campus.roombooking.mapper.NotificationMapper;
 import com.campus.roombooking.mapper.ReservationMapper;
 import com.campus.roombooking.service.NotificationService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -18,6 +19,7 @@ import java.util.List;
 /**
  * 站内通知实现。
  */
+@Slf4j
 @Service
 public class NotificationServiceImpl implements NotificationService {
 
@@ -39,6 +41,8 @@ public class NotificationServiceImpl implements NotificationService {
         notice.setContent(content);
         notice.setCreatedAt(now);
         notificationMapper.insert(notice);
+        log.debug("推送站内通知 id={} userId={} 类型={} 关联预约={}",
+                notice.getId(), userId, type, reservationId);
     }
 
     @Override

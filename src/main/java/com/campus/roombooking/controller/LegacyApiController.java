@@ -108,6 +108,8 @@ public class LegacyApiController {
 
             case "feedback.mine" -> feedbackService.mine(userId);
             case "feedback.submit" -> feedbackService.submit(userId, feedbackDTO(p));
+            case "admin.feedback" -> feedbackService.adminList(userId, str(p.get("status")));
+            case "admin.replyFeedback" -> feedbackService.reply(userId, str(p.get("id")), str(p.get("reply")));
 
             case "admin.dashboard" -> dashboardService.stats(userId);
             case "admin.rooms" -> roomService.adminRooms(userId);

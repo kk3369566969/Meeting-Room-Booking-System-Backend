@@ -17,6 +17,7 @@ import com.campus.roombooking.service.AuditService;
 import com.campus.roombooking.service.PunishmentService;
 import com.campus.roombooking.service.UserDirectoryService;
 import com.campus.roombooking.service.UserService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +28,7 @@ import java.util.List;
 /**
  * 用户资料实现。
  */
+@Slf4j
 @Service
 public class UserServiceImpl implements UserService {
 
@@ -72,6 +74,7 @@ public class UserServiceImpl implements UserService {
         user.setAvatarUpdatedAt(TimeUtils.now());
         userMapper.updateById(user);
         auditService.record(userId, userId, "profile.updateAvatar", null);
+        log.info("更新头像 userId={} 数据长度={}", userId, user.getAvatarUrl() == null ? 0 : user.getAvatarUrl().length());
         return toVO(user);
     }
 
@@ -128,6 +131,8 @@ public class UserServiceImpl implements UserService {
         user.setPhone(review.getProfilePhone());
         user.setVerification("approved");
         userMapper.updateById(user);
+        log.info("身份资料回写成功 userId={} 姓名={} 类型={} 学工号={}",
+                userId, user.getName(), user.getIdentityType(), user.getStudentNo());
     }
 
     private boolean contains(String value, String keyword) {

@@ -2,6 +2,7 @@ package com.campus.roombooking.common.util;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 
@@ -33,9 +34,8 @@ public final class TimeUtils {
 
     /** 时间戳 → HH:mm（北京时间）。 */
     public static String clockOf(long timestamp) {
-        Instant instant = Instant.ofEpochMilli(timestamp).atOffset(BEIJING).toInstant();
-        String iso = instant.toString();
-        return iso.substring(11, 16);
+        LocalTime time = Instant.ofEpochMilli(timestamp).atOffset(BEIJING).toLocalTime();
+        return String.format("%02d:%02d", time.getHour(), time.getMinute());
     }
 
     /** yyyy-MM-dd 当天 00:00（北京时间）的时间戳。 */

@@ -1,3 +1,56 @@
+server:
+  port: 3000
+  address: 0.0.0.0
+
 spring:
   application:
-    name: Meeting-Room-Booking-System-Backend
+    name: meeting-room-booking-backend
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # 本地默认值；换环境用环境变量 DB_URL / DB_USERNAME / DB_PASSWORD 覆盖
+    url: ${DB_URL:jdbc:mysql://localhost:3306/meeting_room_booking?useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=Asia/Shanghai}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:1234}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 10000
+      connection-test-query: SELECT 1
+  jackson:
+    default-property-inclusion: non_null
+    time-zone: Asia/Shanghai
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: input
+
+booking:
+  # 预约规则集中配置，避免校验口径与提示文案各写一套
+  policy:
+    booking-days: 7
+    max-advance-days: 6
+    self-cancellation-lead-hours: 5
+    punishment:
+      min-days: 7
+      max-days: 180
+    manager:
+      name: 曹闯老师
+      qq: "28061535"
+  # 本地开发登录开关；生产环境务必置为 false
+  dev-login: true
+  # 首次启动且库里没有任何用户时，自动写入 5 个会议室与演示账号
+  seed-on-empty: true
+
+logging:
+  level:
+    root: info
+    # 业务代码统一 INFO：只输出关键业务节点，明细查询走 DEBUG
+    com.campus.roombooking: info
+    # 需要看等锁耗时、幂等重放、通知推送等细节时，把下面这行打开
+    # com.campus.roombooking.service.impl: debug
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{40} - %msg%n"

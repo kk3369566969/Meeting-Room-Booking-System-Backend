@@ -5,6 +5,7 @@ import com.campus.roombooking.common.util.TimeUtils;
 import com.campus.roombooking.entity.Session;
 import com.campus.roombooking.mapper.SessionMapper;
 import com.campus.roombooking.service.SessionService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
@@ -13,7 +14,10 @@ import java.util.regex.Pattern;
 
 /**
  * 会话令牌实现：32 字节随机令牌，库里只存 SHA-256 摘要，有效期 12 小时。
+ *
+ * <p>令牌本身是敏感凭据，任何日志都不得输出其明文，只记录用户标识。</p>
  */
+@Slf4j
 @Service
 public class SessionServiceImpl implements SessionService {
 
@@ -38,6 +42,7 @@ public class SessionServiceImpl implements SessionService {
         session.setUserId(userId);
         session.setExpiresAt(TimeUtils.now() + TTL_MILLIS);
         sessionMapper.insert(session);
+        log.debug("签发会话 userId={} 有效期至={}", userId, TimeUtils.dateOf(session.getExpiresAt()));
         return token;
     }
 
@@ -48,6 +53,7 @@ public class SessionServiceImpl implements SessionService {
         }
         Session session = sessionMapper.selectById(Digests.sha256Hex(token));
         if (session == null || session.getExpiresAt() == null || session.getExpiresAt() <= TimeUtils.now()) {
+            log.debug("会话无效或已过期");
             return null;
         }
         return session.getUserId();
@@ -57,6 +63,7 @@ public class SessionServiceImpl implements SessionService {
     public void revoke(String token) {
         if (token != null && TOKEN_SHAPE.matcher(token).matches()) {
             sessionMapper.deleteById(Digests.sha256Hex(token));
+            log.debug("会话已吊销");
         }
     }
 }

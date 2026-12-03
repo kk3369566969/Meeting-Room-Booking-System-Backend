@@ -18,6 +18,7 @@ import com.campus.roombooking.service.IdentityService;
 import com.campus.roombooking.service.ScopeLockService;
 import com.campus.roombooking.service.UserDirectoryService;
 import com.campus.roombooking.service.UserService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +30,7 @@ import java.util.List;
  * <p>资料先写 identity_reviews（快照），审核通过才回写 users。
  * 这样即使后来人事信息变动，历史申请仍保留提交时的内容。</p>
  */
+@Slf4j
 @Service
 public class IdentityServiceImpl implements IdentityService {
 
@@ -59,6 +61,7 @@ public class IdentityServiceImpl implements IdentityService {
         scopeLockService.lockUser(userId);
         User user = userDirectoryService.require(userId);
         if ("approved".equals(user.getVerification()) || "pending".equals(user.getVerification())) {
+            log.warn("身份提交被拒 userId={} 当前核验状态={}", userId, user.getVerification());
             throw BizException.state("已通过或待审核的身份不能重复修改");
         }
 
@@ -70,6 +73,7 @@ public class IdentityServiceImpl implements IdentityService {
         }
         String phone = Validators.phone(request.getPhone());
         if (userMapper.countVerifiedStudentNo(studentNo, userId) > 0) {
+            log.warn("身份提交被拒 userId={} 学工号已被占用 studentNo={}", userId, studentNo);
             throw BizException.identityConflict("学工号无法绑定，请联系负责人");
         }
 
@@ -88,6 +92,8 @@ public class IdentityServiceImpl implements IdentityService {
         user.setVerification("pending");
         userMapper.updateById(user);
         auditService.record(userId, record.getId(), "identity.submit", null);
+        log.info("身份提交成功 userId={} 申请={} 类型={} 学工号={}（待审核）",
+                userId, record.getId(), identityType, studentNo);
         return toVO(record);
     }
 
@@ -121,6 +127,7 @@ public class IdentityServiceImpl implements IdentityService {
         scopeLockService.lockUser(record.getUserId());
         record = identityReviewMapper.selectById(id);
         if (!"pending".equals(record.getStatus())) {
+            log.warn("身份审核被拒 adminId={} 申请={} 当前状态={}", adminId, id, record.getStatus());
             throw BizException.state("身份申请已被处理");
         }
         if (!"approve".equals(decision) && !"reject".equals(decision)) {
@@ -131,6 +138,7 @@ public class IdentityServiceImpl implements IdentityService {
         String trimmedReason = "";
         if ("approve".equals(decision)) {
             if (userMapper.countVerifiedStudentNo(record.getProfileStudentNo(), record.getUserId()) > 0) {
+                log.warn("身份审核被拒 adminId={} 申请={} 学工号已被占用", adminId, id);
                 throw BizException.identityConflict("学工号无法绑定，请联系负责人");
             }
             userService.applyVerifiedProfile(record.getUserId(), record);
@@ -147,6 +155,9 @@ public class IdentityServiceImpl implements IdentityService {
         record.setReason(trimmedReason.isEmpty() ? null : trimmedReason);
         identityReviewMapper.updateById(record);
         auditService.record(adminId, record.getId(), "identity." + decision, trimmedReason);
+        log.info("身份审核完成 申请={} adminId={} 申请人={} 结果={} 原因={}",
+                record.getId(), adminId, record.getUserId(), record.getStatus(),
+                trimmedReason.isEmpty() ? "-" : trimmedReason);
         return toVO(record);
     }
 
