@@ -27,6 +27,13 @@ public class DataInitializer implements ApplicationRunner {
     private static final long SEEDED_AT = 1767225600000L; // 2026-01-01 00:00 +08:00
     private static final String LOCATION = "南湖校区综合楼七楼";
     private static final String OPEN = "08:00—22:00";
+    /**
+     * 签到定位基准点：华中师范大学南湖校区 · 教学实验综合楼（雄楚大道382号）。
+     * 坐标系 GCJ-02，与 wx.getLocation({type:'gcj02'}) 一致；五间房同楼共用。
+     * 与 database/mysql-init.sql 中的值必须保持一致。
+     */
+    private static final double LATITUDE = 30.5085480d;
+    private static final double LONGITUDE = 114.3591840d;
 
     private final RoomMapper roomMapper;
     private final UserMapper userMapper;
@@ -107,6 +114,8 @@ public class DataInitializer implements ApplicationRunner {
         room.setPhoto("/assets/meeting.png");
         room.setPhotoNote("原型示意图，非该房间实拍");
         room.setSettingsVersion("pixso-2026-11-23");
+        room.setLatitude(LATITUDE);
+        room.setLongitude(LONGITUDE);
         return room;
     }
 

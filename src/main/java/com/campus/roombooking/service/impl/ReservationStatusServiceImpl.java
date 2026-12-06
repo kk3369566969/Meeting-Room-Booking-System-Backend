@@ -2,6 +2,7 @@ package com.campus.roombooking.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.campus.roombooking.config.BookingProperties;
 import com.campus.roombooking.entity.Reservation;
 import com.campus.roombooking.mapper.ReservationMapper;
 import com.campus.roombooking.service.NotificationService;
@@ -17,6 +18,9 @@ import java.util.List;
  *
  * <p>只处理「状态还没变」的行：第一次读到时落库并通知，之后的请求自然命中 0 行，
  * 不会重复推送「已失效」。</p>
+ *
+ * <p>三段判定的先后顺序不能调换：先判「未签到释放」再判「已完成」，
+ * 否则开始后一直没人签到的预约会先被标成 completed，永远释放不了时段。</p>
  */
 @Slf4j
 @Service
@@ -24,16 +28,20 @@ public class ReservationStatusServiceImpl implements ReservationStatusService {
 
     private final ReservationMapper reservationMapper;
     private final NotificationService notificationService;
+    private final BookingProperties properties;
 
-    public ReservationStatusServiceImpl(ReservationMapper reservationMapper, NotificationService notificationService) {
+    public ReservationStatusServiceImpl(ReservationMapper reservationMapper,
+                                       NotificationService notificationService,
+                                       BookingProperties properties) {
         this.reservationMapper = reservationMapper;
         this.notificationService = notificationService;
+        this.properties = properties;
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void sync(long now, String roomId, String userId) {
-        // 待确认且已过开始时间 → 已失效
+        // 1. 待确认且已过开始时间 → 已失效
         LambdaQueryWrapper<Reservation> expired = Wrappers.<Reservation>lambdaQuery()
                 .eq(Reservation::getStatus, "pending")
                 .le(Reservation::getStartAt, now)
@@ -50,7 +58,29 @@ public class ReservationStatusServiceImpl implements ReservationStatusService {
                     row.getId(), row.getUserId(), row.getRoomId(), row.getDateValue(), row.getStartTime());
         }
 
-        // 已通过且已过结束时间 → 已完成
+        // 2. 已通过、未签到、且已过签到窗口 → 未签到释放（时段让给他人）
+        //    必须排在 completed 之前：否则会议结束得早的未签到预约会先被标成「已完成」。
+        long window = properties.checkinWindowMillis();
+        LambdaQueryWrapper<Reservation> noShow = Wrappers.<Reservation>lambdaQuery()
+                .eq(Reservation::getStatus, "approved")
+                .isNull(Reservation::getCheckinAt)
+                .le(Reservation::getStartAt, now - window)
+                .eq(roomId != null, Reservation::getRoomId, roomId)
+                .eq(userId != null, Reservation::getUserId, userId);
+        for (Reservation row : reservationMapper.selectList(noShow)) {
+            row.setStatus("no_show");
+            row.setStateChangedAt(now);
+            reservationMapper.updateById(row);
+            notificationService.push(row.getUserId(), row.getId(), "reservation-no-show",
+                    row.getRoomId() + "会议室 " + row.getDateValue() + " " + row.getStartTime() + "—" + row.getEndTime()
+                            + " 因开始后 " + properties.getPolicy().getCheckinWindowMinutes()
+                            + " 分钟内未签到，已释放该时段，其他人可以预约。", now);
+            log.info("预约未签到释放 id={} userId={} roomId={} 开始时间={} {} 窗口={}分钟",
+                    row.getId(), row.getUserId(), row.getRoomId(), row.getDateValue(), row.getStartTime(),
+                    properties.getPolicy().getCheckinWindowMinutes());
+        }
+
+        // 3. 已通过且已过结束时间 → 已完成（已签到或免签到的历史记录）
         LambdaQueryWrapper<Reservation> completed = Wrappers.<Reservation>lambdaQuery()
                 .eq(Reservation::getStatus, "approved")
                 .le(Reservation::getEndAt, now)
@@ -61,8 +91,9 @@ public class ReservationStatusServiceImpl implements ReservationStatusService {
             row.setStatus("completed");
             row.setStateChangedAt(now);
             reservationMapper.updateById(row);
-            log.info("预约自动完成 id={} userId={} roomId={} 结束时间={} {}",
-                    row.getId(), row.getUserId(), row.getRoomId(), row.getDateValue(), row.getEndTime());
+            log.info("预约自动完成 id={} userId={} roomId={} 结束时间={} {} 已签到={}",
+                    row.getId(), row.getUserId(), row.getRoomId(), row.getDateValue(), row.getEndTime(),
+                    row.getCheckinAt() != null);
         }
     }
 }

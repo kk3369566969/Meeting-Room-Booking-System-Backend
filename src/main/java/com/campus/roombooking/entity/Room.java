@@ -37,4 +37,10 @@ public class Room {
 
     /** 资料版本，管理员每次改动都会刷新。 */
     private String settingsVersion;
+
+    /** 签到定位基准点纬度（GCJ-02）。为 null 时该房间不做距离校验。 */
+    private Double latitude;
+
+    /** 签到定位基准点经度（GCJ-02）。 */
+    private Double longitude;
 }

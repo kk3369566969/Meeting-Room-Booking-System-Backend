@@ -24,6 +24,10 @@ public class RoomVO {
     private String photoNote;
     private String settingsVersion;
 
+    /** 签到定位基准点（GCJ-02），null 表示该房间不做距离校验。 */
+    private Double latitude;
+    private Double longitude;
+
     private List<OccupiedSlotVO> occupied;
     private List<RoomBlockVO> blocks;
 }

@@ -24,6 +24,10 @@ public class BookingProperties {
         private int bookingDays = 7;
         private int maxAdvanceDays = 6;
         private int selfCancellationLeadHours = 5;
+        /** 会议开始后允许签到的时长（分钟），超时未签到即释放时段。 */
+        private int checkinWindowMinutes = 15;
+        /** 签到定位允许的最大偏差（米），超出拒绝签到。 */
+        private int checkinRadiusMeters = 200;
         private Punishment punishment = new Punishment();
         private Manager manager = new Manager();
     }
@@ -51,5 +55,15 @@ public class BookingProperties {
     /** 本人取消需提前的毫秒数。 */
     public long cancellationLeadMillis() {
         return policy.getSelfCancellationLeadHours() * 3_600_000L;
+    }
+
+    /** 签到窗口长度（毫秒）：开始时间 + 该值仍是签到有效期。 */
+    public long checkinWindowMillis() {
+        return policy.getCheckinWindowMinutes() * 60_000L;
+    }
+
+    /** 签到定位允许的最大偏差（米）。 */
+    public int checkinRadiusMeters() {
+        return policy.getCheckinRadiusMeters();
     }
 }

@@ -155,6 +155,9 @@ public class ReservationServiceImpl implements ReservationService {
 
         // 4) 同房间串行后做一次友好提示用的预检，最终由原子插入判定
         scopeLockService.lockRoom(room.getId());
+        // 关键：先把该房间「超时未签到」的预约落库为 no_show。
+        // 冲突判定读的是库里的 status，不先落库的话，被释放的时段仍会被当成已占用。
+        reservationStatusService.sync(now, room.getId(), null);
         checkConflict(row, now, null);
         if (reservationMapper.insertIfNoConflict(row) == 0) {
             log.warn("预约写入冲突 userId={} roomId={} date={} {}-{}（预检后时段被抢占）",
@@ -204,7 +207,11 @@ public class ReservationServiceImpl implements ReservationService {
     public ReservationVO detail(String userId, String id) {
         User user = userDirectoryService.require(userId);
         userDirectoryService.requireVerified(user);
-        return toVO(requireReservation(id), userId, TimeUtils.now());
+        long now = TimeUtils.now();
+        Reservation row = requireReservation(id);
+        // 让「超时未签到」在这条记录上立即落库，避免详情页显示 no_show 而库里还是 approved。
+        reservationStatusService.sync(now, row.getRoomId(), row.getUserId());
+        return toVO(requireReservation(id), userId, now);
     }
 
     @Override
@@ -399,7 +406,10 @@ public class ReservationServiceImpl implements ReservationService {
         view.setStudentNo(row.getStudentNo());
         view.setIdentityType(row.getIdentityType());
         view.setStatus(status);
-        view.setStatusText(BizLabels.reservationStatus(status));
+        // 已通过且已签到的记录，库里状态仍是 approved，但对外文案要说「已签到」，
+        // 否则用户签到成功后状态标签还是「预约成功」，看不出签到是否生效。
+        boolean checkedIn = "approved".equals(status) && row.getCheckinAt() != null;
+        view.setStatusText(checkedIn ? "已签到" : BizLabels.reservationStatus(status));
         view.setCreatedAt(row.getCreatedAt());
         view.setStateChangedAt(row.getStateChangedAt());
         view.setReviewedBy(row.getReviewedBy());
@@ -412,6 +422,15 @@ public class ReservationServiceImpl implements ReservationService {
         view.setCanCancel(owner && live && row.getStartAt() - now >= lead);
         view.setCanAdminCancel(admin && live);
         view.setCancelDeadline(row.getStartAt() - lead);
+
+        long checkinWindow = properties.checkinWindowMillis();
+        view.setCheckinAt(row.getCheckinAt());
+        view.setHasCheckinPhoto(row.getCheckinPhoto() != null && !row.getCheckinPhoto().isBlank());
+        view.setCheckinDistance(row.getCheckinDistance());
+        view.setCheckinDeadline(row.getStartAt() + checkinWindow);
+        // 只有本人、已通过、尚未签到、且落在「开始 ~ 开始+15 分钟」内才给签到入口。
+        view.setCanCheckin(owner && "approved".equals(status) && row.getCheckinAt() == null
+                && now >= row.getStartAt() && now <= row.getStartAt() + checkinWindow);
         if ("approved".equals(status) && (owner || admin)) {
             view.setAccessCode(row.getRoomId() + "1234#");
         }
@@ -433,6 +452,8 @@ public class ReservationServiceImpl implements ReservationService {
         view.setPhoto(room.getPhoto());
         view.setPhotoNote(room.getPhotoNote());
         view.setSettingsVersion(room.getSettingsVersion());
+        view.setLatitude(room.getLatitude());
+        view.setLongitude(room.getLongitude());
         return view;
     }
 
@@ -458,8 +479,14 @@ public class ReservationServiceImpl implements ReservationService {
         if ("pending".equals(row.getStatus()) && row.getStartAt() <= now) {
             return "expired";
         }
-        if ("approved".equals(row.getStatus()) && row.getEndAt() <= now) {
-            return "completed";
+        if ("approved".equals(row.getStatus())) {
+            // 开始后超过签到窗口仍未签到 → 视为放弃使用，时段已让给他人。
+            if (row.getCheckinAt() == null && now >= row.getStartAt() + properties.checkinWindowMillis()) {
+                return "no_show";
+            }
+            if (row.getEndAt() <= now) {
+                return "completed";
+            }
         }
         return row.getStatus();
     }

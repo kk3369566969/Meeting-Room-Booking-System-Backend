@@ -57,4 +57,15 @@ public class ReservationVO {
     private RoomVO room;
     /** 幂等重放标记。 */
     private Boolean replayed;
+
+    /** 签到时间戳；null 表示未签到。 */
+    private Long checkinAt;
+    /** 是否已上传签到照片（照片内容走单独接口，不进列表响应）。 */
+    private boolean hasCheckinPhoto;
+    /** 签到点与会议室的直线距离（米）。 */
+    private Integer checkinDistance;
+    /** 当前是否可签到：本人 + 已通过 + 未签到 + 处于开始后 15 分钟窗口内。 */
+    private boolean canCheckin;
+    /** 签到截止时间戳（开始时间 + 15 分钟）。 */
+    private Long checkinDeadline;
 }

@@ -76,4 +76,24 @@ public class Reservation {
 
     /** 因会议室停用被取消时关联的停用记录。 */
     private String blockId;
+
+    /**
+     * 签到时间戳（毫秒）。null 表示尚未签到。
+     *
+     * <p>签到成功后预约才算「到场」；开始后 15 分钟内未签到，状态会被置为
+     * {@code no_show} 并释放时段（冲突判定只认 pending/approved，因此天然让出资源）。</p>
+     */
+    private Long checkinAt;
+
+    /** 签到照片 data URL（现场拍照），体积较大，列表查询不取该列。 */
+    private String checkinPhoto;
+
+    /** 签到上报的纬度（GCJ-02，与微信 wx.getLocation 同坐标系）。 */
+    private Double checkinLat;
+
+    /** 签到上报的经度（GCJ-02，与微信 wx.getLocation 同坐标系）。 */
+    private Double checkinLng;
+
+    /** 签到点与会议室基准点的直线距离（米），供管理员核对是否异常。 */
+    private Integer checkinDistance;
 }

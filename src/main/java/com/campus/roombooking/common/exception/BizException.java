@@ -96,6 +96,23 @@ public class BizException extends RuntimeException {
         return new BizException("PREVIEW_CHANGED", message, 409);
     }
 
+    /* ---------------- 签到域 ---------------- */
+
+    /** 不在「开始 ~ 开始+15 分钟」的签到窗口内。 */
+    public static BizException checkinWindow(String message) {
+        return new BizException("CHECKIN_WINDOW", message, 409);
+    }
+
+    /** 定位超出会议室允许范围。 */
+    public static BizException checkinDistance(String message) {
+        return new BizException("CHECKIN_DISTANCE", message, 409);
+    }
+
+    /** 已经签到过，或并发请求已被另一请求抢先。 */
+    public static BizException checkinDone(String message) {
+        return new BizException("CHECKIN_DONE", message, 409);
+    }
+
     /* ---------------- 上传 ---------------- */
 
     public static BizException avatarSize(String message) {

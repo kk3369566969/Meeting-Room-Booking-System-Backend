@@ -19,7 +19,8 @@ public final class BizLabels {
             "rejected", "已拒绝",
             "cancelled", "已取消",
             "expired", "已失效",
-            "completed", "已完成");
+            "completed", "已完成",
+            "no_show", "未签到释放");
 
     /** 反馈类型。 */
     public static final Map<String, String> FEEDBACK_CATEGORY = ordered(

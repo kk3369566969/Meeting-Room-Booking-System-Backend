@@ -281,10 +281,19 @@ public class RoomServiceImpl implements RoomService {
         return view;
     }
 
-    /** pending 过了开始时间、approved 过了结束时间都不再占用。 */
+    /** pending 过了开始时间、approved 过了结束时间都不再占用；approved 超时未签到同样视为已释放。 */
     private boolean isLive(Reservation row, long now) {
-        return ("pending".equals(row.getStatus()) && row.getStartAt() > now)
-                || ("approved".equals(row.getStatus()) && row.getEndAt() > now);
+        if ("pending".equals(row.getStatus())) {
+            return row.getStartAt() > now;
+        }
+        if ("approved".equals(row.getStatus())) {
+            // 开始后超过签到窗口仍未签到 → 时段已释放，日程不应再显示「已占用」。
+            if (row.getCheckinAt() == null && now >= row.getStartAt() + properties.checkinWindowMillis()) {
+                return false;
+            }
+            return row.getEndAt() > now;
+        }
+        return false;
     }
 
     private String blankToNull(String value) {

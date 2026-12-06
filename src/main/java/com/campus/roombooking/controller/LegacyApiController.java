@@ -3,11 +3,13 @@ package com.campus.roombooking.controller;
 import com.campus.roombooking.common.api.ApiResponse;
 import com.campus.roombooking.common.context.UserContext;
 import com.campus.roombooking.common.exception.BizException;
+import com.campus.roombooking.dto.CheckinDTO;
 import com.campus.roombooking.dto.FeedbackSubmitDTO;
 import com.campus.roombooking.dto.IdentitySubmitDTO;
 import com.campus.roombooking.dto.ReservationCreateDTO;
 import com.campus.roombooking.dto.RoomBlockDTO;
 import com.campus.roombooking.dto.RoomSaveDTO;
+import com.campus.roombooking.service.CheckinService;
 import com.campus.roombooking.service.DashboardService;
 import com.campus.roombooking.service.FeedbackService;
 import com.campus.roombooking.service.IdentityService;
@@ -45,6 +47,7 @@ public class LegacyApiController {
     private final FeedbackService feedbackService;
     private final DashboardService dashboardService;
     private final PunishmentService punishmentService;
+    private final CheckinService checkinService;
 
     public LegacyApiController(MeService meService,
                                UserService userService,
@@ -55,7 +58,8 @@ public class LegacyApiController {
                                NotificationService notificationService,
                                FeedbackService feedbackService,
                                DashboardService dashboardService,
-                               PunishmentService punishmentService) {
+                               PunishmentService punishmentService,
+                               CheckinService checkinService) {
         this.meService = meService;
         this.userService = userService;
         this.identityService = identityService;
@@ -66,6 +70,7 @@ public class LegacyApiController {
         this.feedbackService = feedbackService;
         this.dashboardService = dashboardService;
         this.punishmentService = punishmentService;
+        this.checkinService = checkinService;
     }
 
     /**
@@ -100,6 +105,9 @@ public class LegacyApiController {
             case "reservation.mine" -> reservationService.mine(userId, str(p.get("status")), str(p.get("date")));
             case "reservation.detail" -> reservationService.detail(userId, str(p.get("id")));
             case "reservation.cancel" -> reservationService.cancel(userId, str(p.get("id")));
+            case "reservation.checkin" -> checkinService.checkin(userId, str(p.get("id")), checkinDTO(p));
+            case "reservation.checkinPhoto" ->
+                    Map.of("photo", checkinService.photo(userId, str(p.get("id"))));
 
             case "notification.mine" -> notificationService.mine(userId);
             case "notification.read" -> notificationService.read(userId, str(p.get("id")));
@@ -205,8 +213,30 @@ public class LegacyApiController {
         return request;
     }
 
+    private CheckinDTO checkinDTO(Map<String, Object> p) {
+        CheckinDTO request = new CheckinDTO();
+        request.setPhoto(str(p.get("photo")));
+        request.setLatitude(decimal(p.get("latitude")));
+        request.setLongitude(decimal(p.get("longitude")));
+        return request;
+    }
+
     private String str(Object value) {
         return value == null ? null : String.valueOf(value);
+    }
+
+    private Double decimal(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return number.doubleValue();
+        }
+        try {
+            return Double.valueOf(String.valueOf(value).trim());
+        } catch (NumberFormatException e) {
+            throw BizException.validation("参数格式不正确");
+        }
     }
 
     private Integer integer(Object value) {
