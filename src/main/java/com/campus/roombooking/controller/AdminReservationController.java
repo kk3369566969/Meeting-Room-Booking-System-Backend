@@ -5,6 +5,8 @@ import com.campus.roombooking.common.context.UserContext;
 import com.campus.roombooking.dto.ReasonDTO;
 import com.campus.roombooking.dto.ReviewDTO;
 import com.campus.roombooking.vo.ReservationVO;
+import com.campus.roombooking.entity.ReviewBatch;
+import com.campus.roombooking.service.ReviewBatchService;
 import com.campus.roombooking.service.ReservationService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,9 +26,11 @@ import java.util.List;
 public class AdminReservationController {
 
     private final ReservationService reservationService;
+    private final ReviewBatchService reviewBatchService;
 
-    public AdminReservationController(ReservationService reservationService) {
+    public AdminReservationController(ReservationService reservationService, ReviewBatchService reviewBatchService) {
         this.reservationService = reservationService;
+        this.reviewBatchService = reviewBatchService;
     }
 
     /**
@@ -62,8 +66,26 @@ public class AdminReservationController {
      */
     @PostMapping("/{id}/review")
     public ApiResponse<ReservationVO> review(@PathVariable String id, @RequestBody ReviewDTO request) {
-        return ApiResponse.ok(reservationService.review(
-                UserContext.requireUserId(), id, request.getDecision(), request.getReason()));
+        return ApiResponse.ok(reservationService.review(UserContext.requireUserId(), id, request));
+    }
+
+    /**
+     * 手动触发自动审核批次（测试 / 运维用；定时任务每小时 00/15/30/45 自动执行）。
+     * 可选 body：{"deadlineAt": 时间戳}，缺省为当前 15 分钟槽起点；重复触发同一批次幂等。
+     */
+    @PostMapping("/batches/run")
+    public ApiResponse<ReviewBatch> runBatch(@RequestBody(required = false) java.util.Map<String, Object> body) {
+        Long deadlineAt = null;
+        if (body != null && body.get("deadlineAt") != null) {
+            deadlineAt = Long.parseLong(String.valueOf(body.get("deadlineAt")));
+        }
+        return ApiResponse.ok(reviewBatchService.triggerByAdmin(UserContext.requireUserId(), deadlineAt));
+    }
+
+    /** 最近的自动审核批次记录。 */
+    @GetMapping("/batches")
+    public ApiResponse<java.util.List<ReviewBatch>> batches(@RequestParam(required = false, defaultValue = "10") int limit) {
+        return ApiResponse.ok(reviewBatchService.recent(UserContext.requireUserId(), limit));
     }
 
     /**

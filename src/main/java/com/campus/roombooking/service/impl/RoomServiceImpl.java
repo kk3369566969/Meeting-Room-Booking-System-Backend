@@ -237,7 +237,7 @@ public class RoomServiceImpl implements RoomService {
         List<Reservation> reservations = reservationMapper.selectList(Wrappers.<Reservation>lambdaQuery()
                 .in(Reservation::getRoomId, roomIds)
                 .eq(Reservation::getDateValue, java.time.LocalDate.parse(day))
-                .in(Reservation::getStatus, "pending", "approved"));
+                .in(Reservation::getStatus, "pending", "auto_pending", "manual_pending", "approved"));
         List<RoomBlock> blocks = roomBlockMapper.selectList(Wrappers.<RoomBlock>lambdaQuery()
                 .in(RoomBlock::getRoomId, roomIds)
                 .eq(RoomBlock::getStatus, "active")
@@ -250,7 +250,8 @@ public class RoomServiceImpl implements RoomService {
             List<OccupiedSlotVO> slots = new ArrayList<>();
             reservations.stream()
                     .filter(row -> room.getId().equals(row.getRoomId()) && isLive(row, now))
-                    .forEach(row -> slots.add(new OccupiedSlotVO(row.getStartTime(), row.getEndTime(), "已占用")));
+                    .forEach(row -> slots.add(new OccupiedSlotVO(row.getStartTime(), row.getEndTime(),
+                            "approved".equals(row.getStatus()) ? "已占用" : "待审核")));
             blocks.stream()
                     .filter(block -> room.getId().equals(block.getRoomId()))
                     .forEach(block -> slots.add(new OccupiedSlotVO(
@@ -281,10 +282,13 @@ public class RoomServiceImpl implements RoomService {
         return view;
     }
 
-    /** pending 过了开始时间、approved 过了结束时间都不再占用；approved 超时未签到同样视为已释放。 */
+    /** 待审核（pending/auto_pending/manual_pending）过时即失效；approved 超时未签到视为已释放。 */
     private boolean isLive(Reservation row, long now) {
-        if ("pending".equals(row.getStatus())) {
+        if ("pending".equals(row.getStatus()) || "auto_pending".equals(row.getStatus())) {
             return row.getStartAt() > now;
+        }
+        if ("manual_pending".equals(row.getStatus())) {
+            return now < row.getStartAt() - properties.manualReviewCutoffMillis();
         }
         if ("approved".equals(row.getStatus())) {
             // 开始后超过签到窗口仍未签到 → 时段已释放，日程不应再显示「已占用」。

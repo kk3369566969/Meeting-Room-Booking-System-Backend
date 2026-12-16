@@ -14,6 +14,10 @@ public final class BizLabels {
 
     /** 预约状态。 */
     public static final Map<String, String> RESERVATION_STATUS = ordered(
+            "auto_pending", "待自动审核",
+            "manual_pending", "待人工审核",
+            "unassigned", "未分配",
+            "timely_missed", "未能及时审核",
             "pending", "待确认",
             "approved", "预约成功",
             "rejected", "已拒绝",
@@ -21,6 +25,21 @@ public final class BizLabels {
             "expired", "已失效",
             "completed", "已完成",
             "no_show", "未签到释放");
+
+    /** 借用理由自动识别类别。 */
+    public static final Map<String, String> PURPOSE_CATEGORY = ordered(
+            "class_meeting", "班会",
+            "league_meeting", "团学会议",
+            "academic_meeting", "学术会议",
+            "homework_film", "作业拍摄",
+            "unknown", "无法自动识别");
+
+    public static String purposeCategory(String category) {
+        if (category == null) {
+            return "";
+        }
+        return PURPOSE_CATEGORY.getOrDefault(category, category);
+    }
 
     /** 反馈类型。 */
     public static final Map<String, String> FEEDBACK_CATEGORY = ordered(

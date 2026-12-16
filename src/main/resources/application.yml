@@ -34,6 +34,13 @@ booking:
     booking-days: 7
     max-advance-days: 6
     self-cancellation-lead-hours: 5
+    # 学生预约自动审核（2026-12-16）：至少提前 15 分钟；每 15 分钟整点批次，缓冲 1 分钟
+    min-lead-minutes: 15
+    batch-buffer-minutes: 1
+    # 待人工审核的处理截止：距开始不足 30 分钟自动转「未能及时审核」
+    manual-review-cutoff-minutes: 30
+    # 本地/测试可设为 false 关闭批次定时任务，改用管理员手动触发接口
+    review-scheduler-enabled: true
     punishment:
       min-days: 7
       max-days: 180

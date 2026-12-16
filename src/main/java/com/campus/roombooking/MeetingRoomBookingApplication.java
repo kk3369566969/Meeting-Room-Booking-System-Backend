@@ -4,6 +4,7 @@ import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * 会议室预约系统后端启动类。
@@ -12,6 +13,7 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
  * 业务规则只允许写在 service 层，controller 不出现判断逻辑。</p>
  */
 @SpringBootApplication
+@EnableScheduling
 @ConfigurationPropertiesScan
 @MapperScan("com.campus.roombooking.mapper")
 public class MeetingRoomBookingApplication {
