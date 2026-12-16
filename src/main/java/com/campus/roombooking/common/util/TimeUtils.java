@@ -18,6 +18,8 @@ public final class TimeUtils {
     public static final ZoneOffset BEIJING = ZoneOffset.ofHours(8);
     /** 一天的毫秒数。 */
     public static final long DAY_MILLIS = 86_400_000L;
+    /** 自动审核批次间隔：15 分钟。 */
+    public static final long BATCH_MILLIS = 15 * 60_000L;
 
     private TimeUtils() {
     }
@@ -49,6 +51,32 @@ public final class TimeUtils {
                 .atTime(Integer.parseInt(clock.substring(0, 2)), Integer.parseInt(clock.substring(3)))
                 .toInstant(BEIJING)
                 .toEpochMilli();
+    }
+
+    /** 所在 15 分钟批次的起点（向下取整到 :00/:15/:30/:45，北京时间）。 */
+    public static long floorBatchAt(long timestamp) {
+        return timestamp - Math.floorMod(timestamp, BATCH_MILLIS);
+    }
+
+    /** 严格晚于给定时刻的下一个批次起点。 */
+    public static long nextBatchAt(long timestamp) {
+        return floorBatchAt(timestamp) + BATCH_MILLIS;
+    }
+
+    /** 批次号：b + 北京时间 yyyyMMddHHmm，如 b202612161430。 */
+    public static String batchIdOf(long batchAt) {
+        java.time.OffsetDateTime t = Instant.ofEpochMilli(batchAt).atOffset(BEIJING);
+        return String.format("b%04d%02d%02d%02d%02d",
+                t.getYear(), t.getMonthValue(), t.getDayOfMonth(), t.getHour(), t.getMinute());
+    }
+
+    /** 批次号解析回批次时刻（毫秒）。 */
+    public static long parseBatchId(String batchId) {
+        String v = batchId.startsWith("b") ? batchId.substring(1) : batchId;
+        return java.time.LocalDateTime.of(
+                Integer.parseInt(v.substring(0, 4)), Integer.parseInt(v.substring(4, 6)),
+                Integer.parseInt(v.substring(6, 8)), Integer.parseInt(v.substring(8, 10)),
+                Integer.parseInt(v.substring(10, 12))).toInstant(BEIJING).toEpochMilli();
     }
 
     /** 严格校验 yyyy-MM-dd 且日期真实存在（如 2026-02-30 不通过）。 */

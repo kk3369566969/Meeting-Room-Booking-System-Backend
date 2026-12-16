@@ -33,7 +33,10 @@ public interface ReservationService {
     ReservationVO adminDetail(String adminId, String id);
 
     /** 管理员审核：approve 前重新校验时段与容量，reject 需原因。 */
-    ReservationVO review(String adminId, String id, String decision, String reason);
+    ReservationVO review(String adminId, String id, com.campus.roombooking.dto.ReviewDTO request);
+
+    /** 申请人补充借用理由（待人工审核的申请）：重新分类，能自动识别则回到下一轮自动审核。 */
+    ReservationVO supplement(String userId, String id, String purpose);
 
     /** 管理员取消有效预约（不受 5 小时限制），同时通知预约人。 */
     ReservationVO adminCancel(String adminId, String id, String reason);

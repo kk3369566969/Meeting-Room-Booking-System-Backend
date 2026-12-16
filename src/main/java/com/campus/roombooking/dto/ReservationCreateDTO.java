@@ -20,4 +20,8 @@ public class ReservationCreateDTO {
     private String phone;
     private String notes;
     private String requestId;
+    /** 学生申请：原选房间被占用时是否同意改派其他合适会议室（默认不同意）。 */
+    private Boolean acceptSwap;
+    /** 学生声明的用途类别：class_meeting / homework_film / other；缺省走关键词规则兜底。 */
+    private String purposeType;
 }

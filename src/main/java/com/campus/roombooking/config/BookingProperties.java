@@ -26,6 +26,12 @@ public class BookingProperties {
         private int selfCancellationLeadHours = 5;
         /** 会议开始后允许签到的时长（分钟），超时未签到即释放时段。 */
         private int checkinWindowMinutes = 15;
+        /** 学生预约须至少提前的分钟数（提交下限，双条件之一）。 */
+        private int minLeadMinutes = 15;
+        /** 批次处理缓冲（分钟）：下一批次时间 + 缓冲不得晚于会议开始。 */
+        private int batchBufferMinutes = 1;
+        /** 待人工审核的处理截止：距开始不足该分钟数自动转「未能及时审核」。 */
+        private int manualReviewCutoffMinutes = 30;
         /** 签到定位允许的最大偏差（米），超出拒绝签到。 */
         private int checkinRadiusMeters = 200;
         private Punishment punishment = new Punishment();
@@ -55,6 +61,21 @@ public class BookingProperties {
     /** 本人取消需提前的毫秒数。 */
     public long cancellationLeadMillis() {
         return policy.getSelfCancellationLeadHours() * 3_600_000L;
+    }
+
+    /** 学生预约最小提前量（毫秒）。 */
+    public long minLeadMillis() {
+        return policy.getMinLeadMinutes() * 60_000L;
+    }
+
+    /** 批次处理缓冲（毫秒）。 */
+    public long batchBufferMillis() {
+        return policy.getBatchBufferMinutes() * 60_000L;
+    }
+
+    /** 人工审核截止提前量（毫秒）。 */
+    public long manualReviewCutoffMillis() {
+        return policy.getManualReviewCutoffMinutes() * 60_000L;
     }
 
     /** 签到窗口长度（毫秒）：开始时间 + 该值仍是签到有效期。 */

@@ -96,4 +96,27 @@ public class Reservation {
 
     /** 签到点与会议室基准点的直线距离（米），供管理员核对是否异常。 */
     private Integer checkinDistance;
+
+    /** 原选房间（room_id 为实际分配房间）。 */
+    private String originalRoomId;
+    /** 是否同意被分配到其他合适会议室。 */
+    private Boolean acceptSwap;
+    /** 借用理由自动识别类别：class_meeting / homework_film / unknown。 */
+    private String category;
+    /** 分配优先级（班会 10、作业拍摄 5）。 */
+    private Integer priority;
+    /** 命中规则版本。 */
+    private String ruleVersion;
+    /** 处理本申请的自动审核批次号。 */
+    private String batchId;
+    /** 预计自动审核时间戳。 */
+    private Long estimatedBatchAt;
+    /** 未分配 / 未能及时审核的原因。 */
+    private String failReason;
+    /** 管理员要求补充理由时的说明。 */
+    private String supplementNote;
+    /** 用户声明的用途类别（class_meeting / homework_film / other；旧客户端为 null）。 */
+    private String declaredType;
+    /** 声明类别与用途文本明显不符时的抽查标记（1=需抽查，不阻塞自动审核）。 */
+    private Boolean spotCheck;
 }

@@ -58,6 +58,51 @@ public class ReservationStatusServiceImpl implements ReservationStatusService {
                     row.getId(), row.getUserId(), row.getRoomId(), row.getDateValue(), row.getStartTime());
         }
 
+        // 1.5 自动审核批次未及时分配：已到开始时间仍待自动审核 → 未能及时分配
+        LambdaQueryWrapper<Reservation> autoMissed = Wrappers.<Reservation>lambdaQuery()
+                .eq(Reservation::getStatus, "auto_pending")
+                .le(Reservation::getStartAt, now)
+                .eq(roomId != null, Reservation::getRoomId, roomId)
+                .eq(userId != null, Reservation::getUserId, userId);
+        for (Reservation row : reservationMapper.selectList(autoMissed)) {
+            row.setStatus("timely_missed");
+            row.setFailReason("未能在开始前完成自动审核批次处理");
+            row.setStateChangedAt(now);
+            reservationMapper.update(row, Wrappers.<Reservation>lambdaUpdate()
+                    .eq(Reservation::getId, row.getId())
+                    .eq(Reservation::getStatus, "auto_pending"));
+            notificationService.push(row.getUserId(), row.getId(), "reservation-timely-missed",
+                    row.getRoomId() + " 会议室 " + row.getDateValue() + " " + row.getStartTime() + "—" + row.getEndTime()
+                            + " 的申请未能在开始前完成自动审核，未能确认。请重新选择时间申请或联系管理员。", now);
+            log.info("自动审核未能及时分配 id={} userId={} roomId={} 开始时间={} {}",
+                    row.getId(), row.getUserId(), row.getRoomId(), row.getDateValue(), row.getStartTime());
+        }
+
+        // 1.6 待人工审核超过截止（开始前 30 分钟）→ 未能及时审核
+        long cutoff = properties.manualReviewCutoffMillis();
+        LambdaQueryWrapper<Reservation> manualMissed = Wrappers.<Reservation>lambdaQuery()
+                .in(Reservation::getStatus, "manual_pending", "pending")
+                .le(Reservation::getStartAt, now + cutoff)
+                .eq(roomId != null, Reservation::getRoomId, roomId)
+                .eq(userId != null, Reservation::getUserId, userId);
+        for (Reservation row : reservationMapper.selectList(manualMissed)) {
+            row.setStatus("timely_missed");
+            row.setFailReason("人工审核未在截止前完成");
+            row.setStateChangedAt(now);
+            int updated = reservationMapper.update(row, Wrappers.<Reservation>lambdaUpdate()
+                    .eq(Reservation::getId, row.getId())
+                    .in(Reservation::getStatus, "manual_pending", "pending"));
+            if (updated == 0) {
+                continue;
+            }
+            notificationService.push(row.getUserId(), row.getId(), "reservation-timely-missed",
+                    row.getRoomId() + " 会议室 " + row.getDateValue() + " " + row.getStartTime() + "—" + row.getEndTime()
+                            + " 的申请未能在开始前 " + properties.getPolicy().getManualReviewCutoffMinutes()
+                            + " 分钟完成人工审核，未能确认。请重新选择时间申请或联系管理员。", now);
+            log.info("人工审核超时未处理 id={} userId={} roomId={} 开始时间={} {}",
+                    row.getId(), row.getUserId(), row.getRoomId(), row.getDateValue(), row.getStartTime());
+        }
+
         // 2. 已通过、未签到、且已过签到窗口 → 未签到释放（时段让给他人）
         //    必须排在 completed 之前：否则会议结束得早的未签到预约会先被标成「已完成」。
         long window = properties.checkinWindowMillis();

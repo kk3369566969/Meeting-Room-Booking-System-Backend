@@ -68,4 +68,30 @@ public class ReservationVO {
     private boolean canCheckin;
     /** 签到截止时间戳（开始时间 + 15 分钟）。 */
     private Long checkinDeadline;
+
+    /** 原选房间（换房时与 roomId 不同）。 */
+    private String originalRoomId;
+    /** 是否发生换房（实际分配房间 ≠ 原选房间）。 */
+    private boolean swapped;
+    /** 是否同意换房。 */
+    private boolean acceptSwap;
+    /** 理由自动识别类别与中文名。 */
+    private String category;
+    private String categoryText;
+    /** 分配优先级。 */
+    private Integer priority;
+    /** 命中规则版本。 */
+    private String ruleVersion;
+    /** 处理的自动审核批次号。 */
+    private String batchId;
+    /** 预计自动审核时间戳。 */
+    private Long estimatedBatchAt;
+    /** 未分配 / 未能及时审核的原因。 */
+    private String failReason;
+    /** 管理员要求补充理由时的说明。 */
+    private String supplementNote;
+    /** 用户声明的用途类别。 */
+    private String declaredType;
+    /** 声明类别与文本不一致，需抽查（管理端展示）。 */
+    private boolean spotCheck;
 }

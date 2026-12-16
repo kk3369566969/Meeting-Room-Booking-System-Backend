@@ -64,6 +64,16 @@ public class ReservationController {
      * <p>含会议室资料、取消截止时间；已通过的预约会带会议室密码 accessCode。
      * 查看他人预约返回 403。</p>
      */
+    /**
+     * 补充借用理由（仅待人工审核的本人申请）。
+     * 重新识别：能自动识别则回到下一轮自动审核，否则继续待人工审核并给出新原因。
+     */
+    @PostMapping("/{id}/supplement")
+    public ApiResponse<ReservationVO> supplement(@PathVariable String id, @RequestBody java.util.Map<String, String> body) {
+        return ApiResponse.ok(reservationService.supplement(
+                UserContext.requireUserId(), id, body == null ? null : body.get("purpose")));
+    }
+
     @GetMapping("/{id}")
     public ApiResponse<ReservationVO> detail(@PathVariable String id) {
         return ApiResponse.ok(reservationService.detail(UserContext.requireUserId(), id));

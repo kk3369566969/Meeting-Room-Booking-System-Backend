@@ -105,6 +105,7 @@ public class LegacyApiController {
             case "reservation.mine" -> reservationService.mine(userId, str(p.get("status")), str(p.get("date")));
             case "reservation.detail" -> reservationService.detail(userId, str(p.get("id")));
             case "reservation.cancel" -> reservationService.cancel(userId, str(p.get("id")));
+            case "reservation.supplement" -> reservationService.supplement(userId, str(p.get("id")), str(p.get("purpose")));
             case "reservation.checkin" -> checkinService.checkin(userId, str(p.get("id")), checkinDTO(p));
             case "reservation.checkinPhoto" ->
                     Map.of("photo", checkinService.photo(userId, str(p.get("id"))));
@@ -135,8 +136,14 @@ public class LegacyApiController {
             case "admin.reservations" -> reservationService.adminList(userId, str(p.get("roomId")),
                     str(p.get("date")), str(p.get("status")), str(p.get("applicant")));
             case "admin.reservationDetail" -> reservationService.adminDetail(userId, str(p.get("id")));
-            case "admin.reviewReservation" -> reservationService.review(userId, str(p.get("id")),
-                    str(p.get("decision")), str(p.get("reason")));
+            case "admin.reviewReservation" -> {
+                com.campus.roombooking.dto.ReviewDTO review = new com.campus.roombooking.dto.ReviewDTO();
+                review.setDecision(str(p.get("decision")));
+                review.setAction(str(p.get("action")));
+                review.setRoomId(str(p.get("roomId")));
+                review.setReason(str(p.get("reason")));
+                yield reservationService.review(userId, str(p.get("id")), review);
+            }
             case "admin.cancelReservation" -> reservationService.adminCancel(userId, str(p.get("id")), str(p.get("reason")));
 
             case "admin.identities" -> identityService.list(userId, str(p.get("status")));
@@ -176,6 +183,8 @@ public class LegacyApiController {
         request.setPhone(str(p.get("phone")));
         request.setNotes(str(p.get("notes")));
         request.setRequestId(str(p.get("requestId")));
+        Object acceptSwap = p.get("acceptSwap");
+        request.setAcceptSwap(acceptSwap instanceof Boolean b ? b : "true".equalsIgnoreCase(str(acceptSwap)));
         return request;
     }
 
