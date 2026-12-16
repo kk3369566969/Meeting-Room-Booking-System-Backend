@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DuplicateKeyException;
 
 /**
  * 全局异常出口：把异常收敛成统一响应体，避免每个 controller 写 try/catch。
@@ -47,6 +49,17 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleNoResource(NoResourceFoundException e) {
         log.debug("接口不存在 {}", e.getMessage());
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.fail("NOT_FOUND", "接口不存在"));
+    }
+
+    /**
+     * 数据库死锁 / 锁等待 / 唯一键竞争：并发下的正常事件，不是服务器故障。
+     * 对客户端表现为 409 可重试冲突，避免用户看到「服务异常」。
+     */
+    @ExceptionHandler({ConcurrencyFailureException.class, DuplicateKeyException.class})
+    public ResponseEntity<ApiResponse<Void>> handleConcurrency(Exception e, HttpServletRequest request) {
+        log.warn("并发冲突 {} {} -> {}", request.getMethod(), request.getRequestURI(), e.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiResponse.fail("CONFLICT", "系统繁忙，可能有其他请求同时在处理，请稍后重试"));
     }
 
     @ExceptionHandler(Exception.class)
