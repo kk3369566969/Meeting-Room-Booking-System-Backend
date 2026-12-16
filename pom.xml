@@ -41,6 +41,13 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- OR-Tools CP-SAT：自动审核批次的冲突分配求解（原生库不可用时降级到纯 Java 回溯） -->
+        <dependency>
+            <groupId>com.google.ortools</groupId>
+            <artifactId>ortools-java</artifactId>
+            <version>9.15.6755</version>
+        </dependency>
+
         <!-- Lombok：简化 entity / dto 样板代码 -->
         <dependency>
             <groupId>org.projectlombok</groupId>
